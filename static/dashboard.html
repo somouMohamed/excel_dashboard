@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Excel Dashboard</title>
+<style>
+    body {
+        font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        background: #f0f2f5;
+        margin: 0;
+        padding: 0;
+    }
+    header {
+        background: #4b7bec;
+        color: white;
+        padding: 20px;
+        text-align: center;
+    }
+    h1 {
+        margin: 0;
+        font-size: 28px;
+    }
+    main {
+        padding: 20px;
+        max-width: 900px;
+        margin: auto;
+    }
+    .upload-section, .search-section {
+        background: white;
+        padding: 20px;
+        border-radius: 10px;
+        margin-bottom: 20px;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+    input[type="file"], input[type="text"], button {
+        padding: 10px;
+        font-size: 16px;
+        margin-right: 10px;
+        border-radius: 5px;
+        border: 1px solid #ccc;
+    }
+    button {
+        background: #4b7bec;
+        color: white;
+        border: none;
+        cursor: pointer;
+        transition: background 0.3s;
+    }
+    button:hover {
+        background: #3867d6;
+    }
+    table {
+        width: 100%;
+        border-collapse: collapse;
+        background: white;
+        border-radius: 10px;
+        overflow: hidden;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+    th, td {
+        padding: 12px 15px;
+        text-align: left;
+    }
+    th {
+        background: #3867d6;
+        color: white;
+        font-weight: bold;
+    }
+    tr:nth-child(even) {
+        background: #f8f9fa;
+    }
+    tr:hover {
+        background: #e1e9f7;
+    }
+    #message { color: green; font-weight: bold; margin-top: 10px; }
+    #error { color: red; font-weight: bold; margin-top: 10px; }
+</style>
+</head>
+<body>
+
+<header>
+    <h1>Excel Dashboard</h1>
+</header>
+
+<main>
+    <div class="upload-section">
+        <h3>Upload Excel File</h3>
+        <input type="file" id="fileInput">
+        <button id="uploadBtn">Upload</button>
+        <div id="message"></div>
+        <div id="error"></div>
+    </div>
+
+    <div class="search-section">
+        <h3>Search by Employee or Product</h3>
+        <input type="text" id="searchInput" placeholder="Type name or product...">
+        <button id="searchBtn">Search</button>
+    </div>
+
+    <table id="resultsTable">
+        <thead>
+            <tr>
+                <th>Employee</th>
+                <th>Product</th>
+                <th>Quantity</th>
+                <th>Price</th>
+                <th>Date</th>
+            </tr>
+        </thead>
+        <tbody></tbody>
+    </table>
+</main>
+
+<script>
+const uploadBtn = document.getElementById("uploadBtn");
+const fileInput = document.getElementById("fileInput");
+const messageDiv = document.getElementById("message");
+const errorDiv = document.getElementById("error");
+const searchBtn = document.getElementById("searchBtn");
+const searchInput = document.getElementById("searchInput");
+const resultsTable = document.getElementById("resultsTable").querySelector("tbody");
+
+let allData = []; // store all purchases
+
+// --- Upload Excel ---
+uploadBtn.addEventListener("click", async () => {
+    if (!fileInput.files.length) { alert("Select a file!"); return; }
+    const file = fileInput.files[0];
+    const formData = new FormData();
+    formData.append("file", file);
+
+    messageDiv.innerText = "";
+    errorDiv.innerText = "";
+
+    try {
+        const response = await fetch("/upload-excel", { method: "POST", body: formData });
+        const data = await response.json();
+        if (data.message) {
+            messageDiv.innerText = data.message;
+            await loadAllData(); // refresh table
+        } else if (data.error) {
+            errorDiv.innerText = "Error: " + data.error;
+        }
+    } catch (err) {
+        errorDiv.innerText = "Upload failed";
+        console.error(err);
+    }
+});
+
+// --- Load all purchases ---
+async function loadAllData() {
+    try {
+        const res = await fetch("/employees"); // get all employees
+        const employeesData = await res.json();
+        allData = [];
+
+        for (let emp of employeesData.employees) {
+            const r = await fetch(`/purchases/${encodeURIComponent(emp)}`);
+            const d = await r.json();
+            if (d.purchases) allData.push(...d.purchases);
+        }
+
+        renderTable(allData);
+    } catch (err) {
+        console.error(err);
+    }
+}
+
+// --- Render table ---
+function renderTable(data) {
+    resultsTable.innerHTML = "";
+    data.forEach(p => {
+        const row = document.createElement("tr");
+        row.innerHTML = `<td>${p.EmployeeName}</td><td>${p.Product}</td><td>${p.Quantity}</td><td>${p.Price}</td><td>${p.Date}</td>`;
+        resultsTable.appendChild(row);
+    });
+}
+
+// --- Search ---
+searchBtn.addEventListener("click", () => {
+    const query = searchInput.value.toLowerCase().trim();
+    if (!query) return renderTable(allData);
+    const filtered = allData.filter(p =>
+        p.EmployeeName.toLowerCase().includes(query) ||
+        p.Product.toLowerCase().includes(query)
+    );
+    renderTable(filtered);
+});
+
+// --- Initial load ---
+loadAllData();
+</script>
+
+</body>
+</html>
